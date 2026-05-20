@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>GODZILLA VS MECHAGODZILLA</title>
+
+<style>
+
+body{
+    margin:0;
+    overflow:hidden;
+    background:#050505;
+    font-family:Arial;
+}
+
+canvas{
+    display:block;
+}
+
+/* МЕНЮ */
+
+#menu{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:
+    radial-gradient(circle at center,#111 0%,#000 100%);
+    z-index:500;
+}
+
+.side{
+    width:35%;
+    height:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+}
+
+.side img{
+    width:80%;
+    object-fit:contain;
+}
+
+#godzillaSide img{
+    filter:drop-shadow(0 0 40px cyan);
+}
+
+#mechaSide img{
+    filter:drop-shadow(0 0 40px red);
+}
+
+#centerUI{
+    width:30%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+}
+
+#vs{
+    font-size:140px;
+    color:white;
+    font-weight:bold;
+    text-shadow:
+    0 0 20px red,
+    0 0 40px cyan;
+    margin-bottom:40px;
+}
+
+#playBtn{
+    padding:20px 60px;
+    font-size:34px;
+    border:none;
+    border-radius:16px;
+    background:#00e5ff;
+    color:black;
+    font-weight:bold;
+    cursor:pointer;
+    box-shadow:0 0 30px #00e5ff;
+}
+
+/* UI */
+
+#ui{
+    position:absolute;
+    top:20px;
+    left:20px;
+    color:white;
+    z-index:10;
+    background:rgba(0,0,0,0.75);
+    padding:15px;
+    border-radius:12px;
+    border:2px solid #00e5ff;
+    display:none;
+}
+
+.bar{
+    width:350px;
+    height:22px;
+    background:#222;
+    border-radius:8px;
+    overflow:hidden;
+    margin-bottom:10px;
+}
+
+.fill{
+    height:100%;
+}
+
+#playerFill{
+    background:linear-gradient(90deg,#00e5ff,#0055ff);
+}
+
+#bossFill{
+    background:linear-gradient(90deg,#ff0000,#880000);
+}
+
+#result{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    color:white;
+    font-size:100px;
+    display:none;
+    z-index:999;
+}
+
+</style>
+</head>
+<body>
+
+<!-- МЕНЮ -->
+
+<div id="menu">
+
+    <div class="side" id="godzillaSide">
+        <img src="https://i.imgur.com/q6sJQ5i.png">
+    </div>
+
+    <div id="centerUI">
+
+        <div id="vs">VS</div>
+
+        <button id="playBtn">PLAY</button>
+
+    </div>
+
+    <div class="side" id="mechaSide">
+        <img src="https://i.imgur.com/T6a7w6i.png">
+    </div>
+
+</div>
+
+<!-- UI -->
+
+<div id="ui">
+
+<div>ГОДЗИЛЛА</div>
+
+<div class="bar">
+<div id="playerFill" class="fill" style="width:100%"></div>
+</div>
+
+<div>МЕХАГОДЗИЛЛА</div>
+
+<div class="bar">
+<div id="bossFill" class="fill" style="width:100%"></div>
+</div>
+
+<div>
+WASD — движение<br>
+ЛКМ — луч<br>
+1 — метеоры<br>
+2 — ярость<br>
+3 — молния
+</div>
+
+</div>
+
+<div id="result"></div>
+
+<canvas id="game"></canvas>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let w = canvas.width = innerWidth;
+let h = canvas.height = innerHeight;
+
+const MAP = 7000;
+
+const menu = document.getElementById("menu");
+const playBtn = document.getElementById("playBtn");
+const ui = document.getElementById("ui");
+const result = document.getElementById("result");
+
+const keys = {};
+
+let gameRunning = false;
+
+let player;
+let boss;
+
+let buildings = [];
+let meteors = [];
+let particles = [];
+
+function startGame(){
+
+    gameRunning = true;
+
+    menu.style.display = "none";
+
+    ui.style.display = "block";
+
+    result.style.display = "none";
+
+    player = {
+
+        x:3500,
+        y:3500,
+        angle:0,
+        hp:100,
+        speed:3,
+        beam:false,
+        rage:0
+
+    };
+
+    boss = {
+
+        x:4500,
+        y:4500,
+        angle:0,
+        hp:30000,
+        alive:true,
+        speed:2.5
+
+    };
+
+    buildings = [];
+    meteors = [];
+    particles = [];
+
+    /* ГОРОД */
+
+    for(let i=0;i<500;i++){
+
+        buildings.push({
+
+            x:Math.random()*MAP,
+            y:Math.random()*MAP,
+            w:80 + Math.random()*180,
+            h:120 + Math.random()*300,
+            destroyed:false
+
+        });
+
+    }
+
+}
+
+function backToMenu(text){
+
+    gameRunning = false;
+
+    result.innerText = text;
+
+    result.style.display = "block";
+
+    setTimeout(()=>{
+
+        menu.style.display = "flex";
+
+        ui.style.display = "none";
+
+        result.style.display = "none";
+
+    },3000);
+
+}
+
+playBtn.onclick = ()=>{
+
+    startGame();
+
+};
+
+window.onresize = ()=>{
+
+    w = canvas.width = innerWidth;
+    h = canvas.height = innerHeight;
+
+};
+
+window.addEventListener("keydown",e=>{
+
+    keys[e.code]=true;
+
+    if(!gameRunning) return;
+
+    if(e.key==="1"){
+
+        for(let i=0;i<15;i++){
+
+            meteors.push({
+
+                x:boss.x + (Math.random()-0.5)*700,
+                y:boss.y - 1200 - Math.random()*700,
+                tx:boss.x,
+                ty:boss.y
+
+            });
+
+        }
+
+    }
+
+    if(e.key==="2"){
+
+        player.rage = 500;
+
+    }
+
+    if(e.key==="3"){
+
+        boss.hp -= 2000;
+
+    }
+
+});
+
+window.addEventListener("keyup",e=>{
+
+    keys[e.code]=false;
+
+});
+
+window.addEventListener("mousemove",e=>{
+
+    if(!gameRunning) return;
+
+    const camX = player.x - w/2;
+    const camY = player.y - h/2;
+
+    const mx = e.clientX + camX;
+    const my = e.clientY + camY;
+
+    player.angle = Math.atan2(
+        my-player.y,
+        mx-player.x
+    );
+
+});
+
+window.addEventListener("mousedown",e=>{
+
+    if(e.button===0){
+
+        player.beam = true;
+
+    }
+
+});
+
+window.addEventListener("mouseup",e=>{
+
+    if(e.button===0){
+
+        player.beam = false;
+
+    }
+
+});
+
+function update(){
+
+    if(!gameRunning) return;
+
+    let spd = player.speed;
+
+    if(player.rage>0){
+
+        player.rage--;
+
+        spd = 5;
+
+    }
+
+    if(keys["KeyW"]){
+
+        player.x += Math.cos(player.angle)*spd;
+        player.y += Math.sin(player.angle)*spd;
+
+    }
+
+    if(keys["KeyS"]){
+
+        player.x -= Math.cos(player.angle)*spd;
+        player.y -= Math.sin(player.angle)*spd;
+
+    }
+
+    if(keys["KeyA"]){
+
+        player.x += Math.cos(player.angle-Math.PI/2)*spd;
+        player.y += Math.sin(player.angle-Math.PI/2)*spd;
+
+    }
+
+    if(keys["KeyD"]){
+
+        player.x += Math.cos(player.angle+Math.PI/2)*spd;
+        player.y += Math.sin(player.angle+Math.PI/2)*spd;
+
+    }
+
+    /* МЕХА */
+
+    if(boss.alive){
+
+        let ang = Math.atan2(
+            player.y-boss.y,
+            player.x-boss.x
+        );
+
+        boss.angle = ang;
+
+        boss.x += Math.cos(ang)*boss.speed;
+        boss.y += Math.sin(ang)*boss.speed;
+
+        let dist = Math.hypot(
+            player.x-boss.x,
+            player.y-boss.y
+        );
+
+        if(dist<160){
+
+            player.hp -= 0.08;
+
+        }
+
+    }
+
+    /* ЛУЧ */
+
+    if(player.beam){
+
+        let bx = player.x + Math.cos(player.angle)*1600;
+        let by = player.y + Math.sin(player.angle)*1600;
+
+        let d = distanceToLine(
+            boss.x,
+            boss.y,
+            player.x,
+            player.y,
+            bx,
+            by
+        );
+
+        if(d<120){
+
+            boss.hp -= player.rage>0 ? 35 : 10;
+
+        }
+
+    }
+
+    /* МЕТЕОРЫ */
+
+    meteors.forEach((m,index)=>{
+
+        m.y += 14;
+
+        m.x += (m.tx-m.x)*0.03;
+
+        if(Math.hypot(m.x-boss.x,m.y-boss.y)<150){
+
+            boss.hp -= 500;
+
+            for(let i=0;i<60;i++){
+
+                particles.push({
+
+                    x:m.x,
+                    y:m.y,
+                    vx:(Math.random()-0.5)*18,
+                    vy:(Math.random()-0.5)*18,
+                    life:1,
+                    color:"orange"
+
+                });
+
+            }
+
+            meteors.splice(index,1);
+
+        }
+
+    });
+
+    particles.forEach((p,index)=>{
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        p.life -= 0.02;
+
+        if(p.life<=0){
+
+            particles.splice(index,1);
+
+        }
+
+    });
+
+    /* РАЗРУШЕНИЕ ГОРОДА */
+
+    buildings.forEach(b=>{
+
+        let d1 = Math.hypot(
+            player.x-(b.x+b.w/2),
+            player.y-(b.y+b.h/2)
+        );
+
+        let d2 = Math.hypot(
+            boss.x-(b.x+b.w/2),
+            boss.y-(b.y+b.h/2)
+        );
+
+        if(d1<120 || d2<120){
+
+            b.destroyed = true;
+
+        }
+
+    });
+
+    /* ПОБЕДА */
+
+    if(boss.hp<=0){
+
+        backToMenu("ПОБЕДА");
+
+    }
+
+    if(player.hp<=0){
+
+        backToMenu("ПОРАЖЕНИЕ");
+
+    }
+
+    document.getElementById("playerFill").style.width =
+        player.hp + "%";
+
+    document.getElementById("bossFill").style.width =
+        (boss.hp/30000)*100 + "%";
+
+}
+
+function draw(){
+
+    ctx.fillStyle="#070b10";
+    ctx.fillRect(0,0,w,h);
+
+    if(!gameRunning) return;
+
+    let camX = player.x - w/2;
+    let camY = player.y - h/2;
+
+    ctx.save();
+
+    ctx.translate(-camX,-camY);
+
+    /* ДОРОГИ */
+
+    ctx.strokeStyle="#111827";
+    ctx.lineWidth=6;
+
+    for(let i=0;i<MAP;i+=350){
+
+        ctx.beginPath();
+        ctx.moveTo(i,0);
+        ctx.lineTo(i,MAP);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0,i);
+        ctx.lineTo(MAP,i);
+        ctx.stroke();
+
+    }
+
+    /* ГОРОД */
+
+    buildings.forEach(b=>{
+
+        if(b.destroyed){
+
+            ctx.fillStyle="#111";
+
+        }else{
+
+            let grad = ctx.createLinearGradient(
+                b.x,
+                b.y,
+                b.x,
+                b.y+b.h
+            );
+
+            grad.addColorStop(0,"#4b5563");
+            grad.addColorStop(1,"#1f2937");
+
+            ctx.fillStyle=grad;
+
+        }
+
+        ctx.fillRect(
+            b.x,
+            b.y,
+            b.w,
+            b.h
+        );
+
+        /* ОКНА */
+
+        if(!b.destroyed){
+
+            ctx.fillStyle="#facc15";
+
+            for(let yy=15;yy<b.h-10;yy+=22){
+
+                for(let xx=10;xx<b.w-10;xx+=20){
+
+                    ctx.fillRect(
+                        b.x+xx,
+                        b.y+yy,
+                        8,
+                        10
+                    );
+
+                }
+
+            }
+
+        }
+
+    });
+
+    /* МЕТЕОРЫ */
+
+    meteors.forEach(m=>{
+
+        ctx.shadowBlur=25;
+        ctx.shadowColor="orange";
+
+        ctx.fillStyle="orange";
+
+        ctx.beginPath();
+
+        ctx.arc(m.x,m.y,20,0,Math.PI*2);
+
+        ctx.fill();
+
+        ctx.shadowBlur=0;
+
+    });
+
+    /* ЧАСТИЦЫ */
+
+    particles.forEach(p=>{
+
+        ctx.globalAlpha=p.life;
+
+        ctx.fillStyle=p.color;
+
+        ctx.beginPath();
+
+        ctx.arc(p.x,p.y,5,0,Math.PI*2);
+
+        ctx.fill();
+
+        ctx.globalAlpha=1;
+
+    });
+
+    /* ЛУЧ */
+
+    if(player.beam){
+
+        ctx.strokeStyle="#00e5ff";
+        ctx.lineWidth=40;
+
+        ctx.shadowBlur=50;
+        ctx.shadowColor="#00e5ff";
+
+        ctx.beginPath();
+
+        ctx.moveTo(player.x,player.y);
+
+        ctx.lineTo(
+            player.x + Math.cos(player.angle)*1600,
+            player.y + Math.sin(player.angle)*1600
+        );
+
+        ctx.stroke();
+
+        ctx.strokeStyle="white";
+        ctx.lineWidth=12;
+
+        ctx.beginPath();
+
+        ctx.moveTo(player.x,player.y);
+
+        ctx.lineTo(
+            player.x + Math.cos(player.angle)*1600,
+            player.y + Math.sin(player.angle)*1600
+        );
+
+        ctx.stroke();
+
+        ctx.shadowBlur=0;
+
+    }
+
+    /* МЕХАГОДЗИЛЛА */
+
+    ctx.save();
+
+    ctx.translate(boss.x,boss.y);
+
+    ctx.rotate(boss.angle);
+
+    /* хвост */
+
+    ctx.fillStyle="#777";
+
+    ctx.fillRect(-180,-14,100,28);
+
+    /* ноги */
+
+    ctx.fillRect(-55,70,28,70);
+    ctx.fillRect(25,70,28,70);
+
+    /* тело */
+
+    let metal = ctx.createLinearGradient(
+        -80,
+        -80,
+        80,
+        80
+    );
+
+    metal.addColorStop(0,"#cbd5e1");
+    metal.addColorStop(1,"#475569");
+
+    ctx.fillStyle=metal;
+
+    ctx.beginPath();
+
+    ctx.roundRect(-90,-70,180,150,30);
+
+    ctx.fill();
+
+    /* шипы */
+
+    ctx.fillStyle="#94a3b8";
+
+    for(let i=0;i<8;i++){
+
+        ctx.beginPath();
+
+        ctx.moveTo(-60+i*18,-70);
+        ctx.lineTo(-50+i*18,-120);
+        ctx.lineTo(-40+i*18,-70);
+
+        ctx.fill();
+
+    }
+
+    /* глаза */
+
+    ctx.fillStyle="red";
+
+    ctx.shadowBlur=30;
+    ctx.shadowColor="red";
+
+    ctx.fillRect(40,-18,25,12);
+    ctx.fillRect(40,12,25,12);
+
+    ctx.shadowBlur=0;
+
+    ctx.restore();
+
+    /* ГОДЗИЛЛА */
+
+    ctx.save();
+
+    ctx.translate(player.x,player.y);
+
+    ctx.rotate(player.angle);
+
+    /* хвост */
+
+    ctx.fillStyle="#111827";
+
+    ctx.fillRect(-220,-12,140,24);
+
+    /* ноги */
+
+    ctx.fillRect(-45,55,25,70);
+    ctx.fillRect(25,55,25,70);
+
+    /* тело */
+
+    let body = ctx.createLinearGradient(
+        -80,
+        -80,
+        80,
+        80
+    );
+
+    body.addColorStop(0,"#374151");
+    body.addColorStop(1,"#111827");
+
+    ctx.fillStyle=body;
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+        0,
+        0,
+        110,
+        70,
+        0,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    /* голова */
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+        95,
+        -10,
+        45,
+        35,
+        0,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    /* глаз */
+
+    ctx.fillStyle="white";
+
+    ctx.beginPath();
+
+    ctx.arc(120,-15,5,0,Math.PI*2);
+
+    ctx.fill();
+
+    /* шипы */
+
+    ctx.fillStyle="#00e5ff";
+
+    ctx.shadowBlur=20;
+    ctx.shadowColor="#00e5ff";
+
+    for(let i=0;i<10;i++){
+
+        ctx.beginPath();
+
+        ctx.moveTo(-80+i*20,-25);
+        ctx.lineTo(-70+i*20,-110);
+        ctx.lineTo(-60+i*20,-25);
+
+        ctx.fill();
+
+    }
+
+    ctx.shadowBlur=0;
+
+    ctx.restore();
+
+    ctx.restore();
+
+}
+
+function distanceToLine(px,py,x1,y1,x2,y2){
+
+    let A = px - x1;
+    let B = py - y1;
+    let C = x2 - x1;
+    let D = y2 - y1;
+
+    let dot = A*C + B*D;
+    let len = C*C + D*D;
+
+    let param = dot/len;
+
+    let xx,yy;
+
+    if(param<0){
+
+        xx=x1;
+        yy=y1;
+
+    }
+
+    else if(param>1){
+
+        xx=x2;
+        yy=y2;
+
+    }
+
+    else{
+
+        xx=x1+param*C;
+        yy=y1+param*D;
+
+    }
+
+    let dx=px-xx;
+    let dy=py-yy;
+
+    return Math.sqrt(dx*dx+dy*dy);
+
+}
+
+function gameLoop(){
+
+    update();
+    draw();
+
+    requestAnimationFrame(gameLoop);
+
+}
+
+gameLoop();
+
+</script>
+</body>
+</html>
